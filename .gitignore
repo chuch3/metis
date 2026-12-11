@@ -1,0 +1,15 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+mams_data/
+src/optuna_absa.db
+src/checkpoints/
+src/results/
+
+# Virtual environments
+.venv

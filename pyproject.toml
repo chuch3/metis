@@ -1,0 +1,29 @@
+[project]
+name = "metis"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "chuch3", email = "polychch3@gmail.com" }
+]
+requires-python = ">=3.11.12"
+dependencies = [
+    "huggingface-hub[cli]>=2.6.0",
+    "llama-cpp-python>=0.3.38",
+    "optuna>=5.1.0",
+    "pandas>=3.1.2",
+    "scikit-learn>=1.9.1",
+    "torch>=2.15.0",
+    "tqdm>=4.70.1",
+    "transformers[torch]>=5.27.0",
+    "tree-sitter>=0.27.0",
+    "tree-sitter-python>=0.25.0",
+    "treesitter-chunker>=2.2.23",
+]
+
+[project.scripts]
+dl-project = "dl_project:main"
+
+[build-system]
+requires = ["uv_build>=0.13.7,<0.14.0"]
+build-backend = "uv_build"

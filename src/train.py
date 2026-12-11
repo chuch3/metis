@@ -1,0 +1,184 @@
+import logging
+import os
+
+import torch
+from sklearn.metrics import accuracy_score, f1_score
+from torch.optim.lr_scheduler import ReduceLROnPlateau
+from torch.utils.data import DataLoader
+from tqdm import tqdm
+from transformers import (
+    AutoTokenizer,
+    DataCollatorWithPadding,
+    get_linear_schedule_with_warmup,
+)
+
+from config import DEV_FILE, TRAIN_FILE
+from dataset import build_datasets
+from model import build_model
+
+logger = logging.getLogger(__name__)
+
+
+def evaluate(
+    model: torch.nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+    loss_fn: torch.nn.Module = None,
+):
+    model.eval()
+    all_preds, all_labels = [], []
+    total_loss = 0.0
+    n_batches = 0
+
+    with torch.no_grad():
+        for batch in loader:
+            batch = {k: v.to(device) for k, v in batch.items()}
+            outputs = model(**batch)
+            logits = outputs.logits
+            if loss_fn is not None:
+                total_loss += loss_fn(logits, batch["labels"]).item()
+                n_batches += 1
+            preds = torch.argmax(logits, dim=-1)
+            all_preds.extend(preds.cpu().tolist())
+            all_labels.extend(batch["labels"].cpu().tolist())
+
+    metrics = {
+        "accuracy": accuracy_score(all_labels, all_preds),
+        "macro_f1": f1_score(all_labels, all_preds, average="macro", zero_division=0),
+        "loss": total_loss / n_batches if n_batches else float("nan"),
+    }
+    return metrics
+
+
+def train(
+    train_path: str,
+    dev_path: str,
+    tokenizer_name: str = "distilbert-base-uncased",
+    output_dir: str = "./checkpoints",
+    num_labels: int = 3,
+    max_length: int = 128,
+    batch_size: int = 16,
+    epochs: int = 3,
+    lr: float = 2e-5,
+    warmup_ratio: float = 0.1,
+    use_class_weights: bool = True,
+    random_state: int = 42,
+) -> str:
+    """
+    Train BERT-SPC, save best checkpoint by dev Macro-F1.
+
+    Training loop taken reference from AIT202 lecture slides
+    """
+
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
+
+    torch.manual_seed(random_state)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+    os.makedirs(output_dir, exist_ok=True)
+
+    tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
+
+    train_ds, dev_ds, class_weights = build_datasets(
+        train_path=train_path,
+        test_path=dev_path,
+        tokenizer=tokenizer,
+        max_length=max_length,
+    )
+
+    collator = DataCollatorWithPadding(tokenizer)
+
+    train_loader = DataLoader(
+        train_ds, batch_size=batch_size, shuffle=True, collate_fn=collator
+    )
+    dev_loader = DataLoader(
+        dev_ds, batch_size=batch_size * 2, shuffle=False, collate_fn=collator
+    )
+
+    model = build_model(num_labels=num_labels, model_name=tokenizer_name).to(device)
+
+    weight = class_weights.to(device) if use_class_weights else None
+    loss_fn = torch.nn.CrossEntropyLoss(weight=weight)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
+    scheduler = ReduceLROnPlateau(optimizer, "min")
+
+    total_steps = len(train_loader) * epochs
+
+    scheduler = get_linear_schedule_with_warmup(
+        optimizer,
+        num_warmup_steps=int(warmup_ratio * total_steps),
+        num_training_steps=total_steps,
+    )
+
+    best_f1 = -1.0
+    best_path = os.path.join(output_dir, "best_model")
+
+    model.train()
+
+    for epoch in tqdm(range(1, epochs + 1)):
+        running_loss = 0.0
+        for step, batch in enumerate(train_loader, start=1):
+            batch = {k: v.to(device) for k, v in batch.items()}
+            outputs = model(**batch)
+            loss = loss_fn(outputs.logits, batch["labels"])
+
+            loss.backward()
+            optimizer.step()
+            scheduler.step()
+            optimizer.zero_grad()
+
+            running_loss += loss.item()
+
+            if step % 50 == 0:
+                logger.info(
+                    "epoch %d step %d/%d train_loss=%.4f",
+                    epoch,
+                    step,
+                    len(train_loader),
+                    running_loss / step,
+                )
+
+        train_loss = running_loss / len(train_loader)
+        dev_metrics = evaluate(model, dev_loader, device, loss_fn)
+        logger.info(
+            "epoch %d | train_loss=%.4f | dev_loss=%.4f | dev_acc=%.4f | dev_macro_f1=%.4f",
+            epoch,
+            train_loss,
+            dev_metrics["loss"],
+            dev_metrics["accuracy"],
+            dev_metrics["macro_f1"],
+        )
+
+        if dev_metrics["macro_f1"] > best_f1:
+            best_f1 = dev_metrics["macro_f1"]
+            model.save_pretrained(best_path)
+            tokenizer.save_pretrained(best_path)
+            logger.info("  saved new best (macro_f1=%.4f) to %s", best_f1, best_path)
+
+    logger.info("Training done. Best dev macro_f1=%.4f at %s", best_f1, best_path)
+    return best_path
+
+
+if __name__ == "__main__":
+    import argparse
+
+    p = argparse.ArgumentParser()
+    p.add_argument("--output_dir", default="./checkpoints")
+    p.add_argument("--epochs", type=int, default=3)
+    p.add_argument("--batch_size", type=int, default=16)
+    p.add_argument("--lr", type=float, default=2e-5)
+    p.add_argument("--no_class_weights", action="store_true")
+    args = p.parse_args()
+
+    train(
+        train_path=TRAIN_FILE,
+        dev_path=DEV_FILE,
+        output_dir=args.output_dir,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        use_class_weights=not args.no_class_weights,
+    )
