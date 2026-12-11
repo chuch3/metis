@@ -2,9 +2,9 @@
 
 # metis 🗿 
 
-![logo](img/tempura.png) 
-
 Metis: LLM-augmented reviewer engine that finds what a review praises or criticizes, aspect by aspect.
+
+![logo](img/logo.png) 
 
 </div>
 
