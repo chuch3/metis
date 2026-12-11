@@ -161,14 +161,16 @@ def train(
     # Save history + run config next to the checkpoint
     history_path = os.path.join(output_dir, "history.json")
     config_path = os.path.join(output_dir, "run_config.json")
+
     with open(history_path, "w") as f:
         json.dump(history, f, indent=2)
+
     with open(config_path, "w") as f:
         json.dump(
             {
                 "run_name": run_name,
-                "train_path": train_path,
-                "dev_path": dev_path,
+                "train_path": str(train_path),
+                "dev_path": str(dev_path),
                 "tokenizer_name": tokenizer_name,
                 "num_labels": num_labels,
                 "max_length": max_length,
@@ -179,8 +181,8 @@ def train(
                 "use_class_weights": use_class_weights,
                 "random_state": random_state,
                 "best_dev_macro_f1": best_f1,
-                "best_checkpoint": best_path,
-                "history": history_path,
+                "best_checkpoint": str(best_path),
+                "history": str(history_path),
             },
             f,
             indent=2,
