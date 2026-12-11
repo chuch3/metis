@@ -12,24 +12,22 @@ def objective(trial):
     lr = trial.suggest_float("lr", 1e-5, 5e-5, log=True)
     batch_size = trial.suggest_categorical("batch_size", [8, 16, 32])
     use_class_weights = trial.suggest_categorical("use_class_weights", [True, False])
-
-    trial_dir = f"./checkpoints/trial_{trial.number}"
-    os.makedirs(trial_dir, exist_ok=True)
+    warmup_ratio = trial.suggest_float("warmup_ratio", 0.0, 0.2)
+    epochs = trial.suggest_int("epochs", 2, 4)
 
     best_path, val_metrics = train(
         train_path=TRAIN_FILE,
         dev_path=DEV_FILE,
-        output_dir=trial_dir,
+        output_dir=f"./checkpoints/trial_{trial.number}",
         lr=lr,
         batch_size=batch_size,
         use_class_weights=use_class_weights,
-        epochs=3,
+        warmup_ratio=warmup_ratio,
+        epochs=epochs,
         run_name=f"trial_{trial.number}",
     )
-
     trial.set_user_attr("best_path", best_path)
     trial.set_user_attr("accuracy", val_metrics["accuracy"])
-    trial.set_user_attr("dev_loss", val_metrics["loss"])
 
     return val_metrics["macro_f1"]
 
