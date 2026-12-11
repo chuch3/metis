@@ -2,7 +2,7 @@
 
 # metis
 
-![logo](img/log.jpg) 
+![logo](img/logo.jpg) 
 
 Metis: LLM-augmented reviewer engine that finds what a review praises or criticizes, aspect by aspect.
 
