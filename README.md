@@ -4,6 +4,7 @@
 
 ![logo](img/logo.jpg) 
 
+
 Metis: LLM-augmented reviewer engine that finds what a review praises or criticizes, aspect by aspect.
 
 </div>
@@ -16,9 +17,11 @@ Metis: LLM-augmented reviewer engine that finds what a review praises or critici
     - [x] Hyperparameter tuning (Parameter Justification) 
     - [x] Prediction
     - [x] Early stopping
-
     - [ ] Eval graphs
-    - [ ] Manually BERT-SPC with knowledge distillation
+
+- [ ] Web scraper (Data ingestion) -> DistilBERT with BERT-SPC -> output in Gradio
+
+- [ ] Selective paraphrasing to prevent semantic drift
 
 - [ ] LLM Augmentation from BERT-SPC's output
     - use a prompt-based method or a small LLM (such as calling an API) to do zero-shot/few-shot on the same SemEval test set, then compare it with your DistilBERT results. 

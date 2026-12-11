@@ -1,11 +1,14 @@
 import ast
 import json
 import logging
+from collections import Counter
 from typing import Dict, List
 
 import torch
 from torch.utils.data import Dataset
-from transformers import PreTrainedTokenizerBase
+from transformers import AutoTokenizer, PreTrainedTokenizerBase
+
+from config import DEV_FILE, TEST_FILE, TRAIN_FILE
 
 logger = logging.getLogger(__name__)
 
@@ -138,6 +141,103 @@ def compute_class_weights(rows: List[Dict], num_labels: int) -> torch.Tensor:
     return weights
 
 
+def report_split_counts(train_ds, dev_ds, test_ds) -> None:
+    """Log sample counts per split."""
+    print("\n=== Split counts ===")
+    for name, ds in [("train", train_ds), ("dev", dev_ds), ("test", test_ds)]:
+        print(f"  {name:<6s} {len(ds):>7d} aspect-level samples")
+
+
+def report_class_distribution(ds, name: str = "train") -> Counter:
+    """Log per-class counts and percentages."""
+    labels = [r["label"] for r in ds.rows]
+    counts = Counter(labels)
+    total = len(labels)
+    print(f"\n=== Class distribution ({name}) ===")
+    for label_id in sorted(id_to_pol):
+        c = counts.get(label_id, 0)
+        print(f"- {id_to_pol[label_id]:<10s} {c:>7d} ({100 * c / total:5.1f}%)")
+    return counts
+
+
+def report_truncation(
+    ds, tokenizer: PreTrainedTokenizerBase, max_length: int = 128
+) -> Dict:
+    """Measure how often truncation removes the aspect term.
+
+    Returns dict with over_limit, aspect_lost, aspect_partial, and percentages.
+    """
+    total = len(ds.rows)
+    over_limit = aspect_lost = aspect_partial = 0
+    examples = []
+
+    for r in ds.rows:
+        sent_ids = tokenizer(r["sentence"], add_special_tokens=False)["input_ids"]
+        asp_ids = tokenizer(r["aspect"], add_special_tokens=False)["input_ids"]
+        # [CLS] sent [SEP] aspect [SEP]
+        full_len = 1 + len(sent_ids) + 1 + len(asp_ids) + 1
+        if full_len <= max_length:
+            continue
+        over_limit += 1
+        budget_for_aspect = max_length - 1 - len(sent_ids) - 1 - 1
+        if budget_for_aspect <= 0:
+            aspect_lost += 1
+            if len(examples) < 3:
+                examples.append((r["sentence"][:60], r["aspect"], "LOST"))
+        elif budget_for_aspect < len(asp_ids):
+            aspect_partial += 1
+            if len(examples) < 3:
+                examples.append(
+                    (
+                        r["sentence"][:60],
+                        r["aspect"],
+                        f"PARTIAL {budget_for_aspect}/{len(asp_ids)}",
+                    )
+                )
+
+    print(f"\n=== Truncation coverage (max_length={max_length}) ===")
+    print(f"  Exceed limit : {over_limit:>6d} ({100 * over_limit / total:5.2f}%)")
+    print(
+        f"  Aspect entirely lost : {aspect_lost:>6d} ({100 * aspect_lost / total:5.2f}%)"
+    )
+    print(
+        f"  Aspect partially cut : {aspect_partial:>6d} ({100 * aspect_partial / total:5.2f}%)"
+    )
+    for sent, asp, status in examples:
+        print(f"    [{status}] aspect='{asp}' | '{sent}...'")
+
+    affected_pct = 100 * (aspect_lost + aspect_partial) / total
+    if affected_pct > 3.0:
+        print(f"  WARNING: {affected_pct:.2f}% affected — raise max_length to 256.")
+    else:
+        print(f"  OK: {affected_pct:.2f}% affected.")
+
+    return {
+        "over_limit": over_limit,
+        "aspect_lost": aspect_lost,
+        "aspect_partial": aspect_partial,
+        "affected_pct": affected_pct,
+    }
+
+
+def diagnose(
+    train_path: str,
+    test_path: str,
+    dev_path: str,
+    tokenizer: PreTrainedTokenizerBase,
+    max_length: int = 128,
+):
+
+    train_ds = ABSADataset(train_path, tokenizer, max_length=max_length)
+    test_ds = ABSADataset(test_path, tokenizer, max_length=max_length)
+    dev_ds = ABSADataset(dev_path, tokenizer, max_length=max_length)
+    report_split_counts(train_ds, dev_ds, test_ds)
+    report_class_distribution(train_ds, "train")
+    report_class_distribution(dev_ds, "dev")
+    report_class_distribution(test_ds, "test")
+    report_truncation(train_ds, tokenizer, max_length)
+
+
 def build_datasets(
     train_path: str,
     test_path: str,
@@ -145,7 +245,7 @@ def build_datasets(
     max_length: int = 128,
 ):
     """
-    Load wrapper for both train/test splits, return datasets + class weights.
+    Load wrapper for both train/test splits, return dataset and class weights.
     """
 
     train_ds = ABSADataset(train_path, tokenizer, max_length=max_length)
@@ -154,3 +254,8 @@ def build_datasets(
     class_weights = compute_class_weights(train_ds.rows, num_labels)
 
     return train_ds, test_ds, class_weights
+
+
+if __name__ == "__main__":
+    tokenizer = AutoTokenizer.from_pretrained("distilbert-base-uncased")
+    diagnose(TRAIN_FILE, TEST_FILE, DEV_FILE, tokenizer)
