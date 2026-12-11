@@ -1,10 +1,10 @@
 <div align="center">
 
-# metis 🗿 
+# metis
+
+![logo](img/log.jpg) 
 
 Metis: LLM-augmented reviewer engine that finds what a review praises or criticizes, aspect by aspect.
-
-![logo](img/pig.png) 
 
 </div>
 
