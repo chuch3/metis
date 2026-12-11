@@ -13,7 +13,7 @@ from transformers import (
     get_linear_schedule_with_warmup,
 )
 
-from config import DEV_FILE, TRAIN_FILE
+from config import DEV_FILE, TRAIN_FILE, TUNED_PATH
 from dataset import build_datasets
 from model import FGM, build_model
 
@@ -63,7 +63,9 @@ def train(
     lr: float = 2e-5,
     warmup_ratio: float = 0.1,
     use_class_weights: bool = True,
+    use_fgm: bool = True,
     random_state: int = 42,
+    model_path: str = None,
     run_name: str = None,
 ) -> tuple[str, dict]:
     """
@@ -94,8 +96,19 @@ def train(
         dev_ds, batch_size=batch_size * 2, shuffle=False, collate_fn=collator
     )
 
-    model = build_model(num_labels=num_labels, model_name=tokenizer_name).to(device)
+    if model_path:
+        # Load the already fine-tuned model from the specified path
+        logger.info(f"Resuming from checkpoint: {model_path}")
+        model = AutoModelForSequenceClassification.from_pretrained(model_path).to(
+            device
+        )
+    else:
+        # Load a fresh pre-trained model for the first time
+        logger.info(f"Loading new model: {tokenizer_name}")
+        model = build_model(num_labels=num_labels, model_name=tokenizer_name).to(device)
+
     weight = class_weights.to(device) if use_class_weights else None
+
     loss_fn = torch.nn.CrossEntropyLoss(weight=weight)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
 
@@ -107,11 +120,13 @@ def train(
     )
 
     best_f1 = -1.0
-    best_path = os.path.join(output_dir, "best_model")
+    best_path = os.path.join(output_dir, "fgm_best_model")
     history = []
 
     model.train()
-    fgm = FGM(model)
+    if use_fgm:
+        fgm = FGM(model)
+
     for epoch in tqdm(range(1, epochs + 1)):
         running_loss = 0.0
         for step, batch in enumerate(train_loader, start=1):
@@ -120,17 +135,18 @@ def train(
             loss = loss_fn(outputs.logits, batch["labels"])
             loss.backward()
 
-            fgm.attack(epsilon=1.0)
+            if use_fgm:
+                fgm.attack(epsilon=1.0)
 
-            # Second forward pass with noisy embeddings
-            outputs_adv = model(**batch)
-            loss_adv = loss_fn(outputs_adv.logits, batch["labels"])
+                # Second forward pass with noisy embeddings
+                outputs_adv = model(**batch)
+                loss_adv = loss_fn(outputs_adv.logits, batch["labels"])
 
-            # Second backward pass (accumulates gradients from adversarial example)
-            loss_adv.backward()
+                # Second backward pass (accumulates gradients from adversarial example)
+                loss_adv.backward()
 
-            # Restore the original embeddings (so weights update cleanly)
-            fgm.restore()
+                # Restore the original embeddings (so weights update cleanly)
+                fgm.restore()
 
             # Update weights
             optimizer.step()
@@ -227,6 +243,7 @@ if __name__ == "__main__":
     args = p.parse_args()
 
     best_path, metrics = train(
+        model_path=TUNED_PATH,
         train_path=TRAIN_FILE,
         dev_path=DEV_FILE,
         output_dir=args.output_dir,

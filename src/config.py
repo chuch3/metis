@@ -7,6 +7,7 @@ CHECKPOINT_DIR = Path(*[PROJECT_DIR, "src/checkpoints"])
 LABEL_NAMES = ["positive", "negative", "neutral"]
 
 MODEL_PATH = Path(*[CHECKPOINT_DIR, "best_model"])
+TUNED_PATH = Path(*[CHECKPOINT_DIR, "tuned_best_model/model"])
 
 TOKENIZER_NAME = "distilbert-base-uncased"
 
