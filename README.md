@@ -4,7 +4,7 @@
 
 Metis: LLM-augmented reviewer engine that finds what a review praises or criticizes, aspect by aspect.
 
-![logo](img/logo.png) 
+![logo](img/pig.png) 
 
 </div>
 
