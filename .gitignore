@@ -6,9 +6,9 @@ dist/
 wheels/
 *.egg-info
 
-# mams_data/
+mams_data/
 src/optuna_absa.db
-src/checkpoints/
+#src/checkpoints/
 src/results/
 
 # Virtual environments

@@ -1,12 +1,13 @@
+import json
 import logging
 import os
 
 import torch
 from sklearn.metrics import accuracy_score, f1_score
-from torch.optim.lr_scheduler import ReduceLROnPlateau
 from torch.utils.data import DataLoader
 from tqdm import tqdm
 from transformers import (
+    AutoModelForSequenceClassification,
     AutoTokenizer,
     DataCollatorWithPadding,
     get_linear_schedule_with_warmup,
@@ -63,7 +64,8 @@ def train(
     warmup_ratio: float = 0.1,
     use_class_weights: bool = True,
     random_state: int = 42,
-) -> str:
+    run_name: str = None,
+) -> tuple[str, dict]:
     """
     Train BERT-SPC, save best checkpoint by dev Macro-F1.
 
@@ -73,24 +75,18 @@ def train(
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
     )
-
     torch.manual_seed(random_state)
-
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
     os.makedirs(output_dir, exist_ok=True)
 
     tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
-
     train_ds, dev_ds, class_weights = build_datasets(
         train_path=train_path,
         test_path=dev_path,
         tokenizer=tokenizer,
         max_length=max_length,
     )
-
     collator = DataCollatorWithPadding(tokenizer)
-
     train_loader = DataLoader(
         train_ds, batch_size=batch_size, shuffle=True, collate_fn=collator
     )
@@ -99,14 +95,11 @@ def train(
     )
 
     model = build_model(num_labels=num_labels, model_name=tokenizer_name).to(device)
-
     weight = class_weights.to(device) if use_class_weights else None
     loss_fn = torch.nn.CrossEntropyLoss(weight=weight)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr)
-    scheduler = ReduceLROnPlateau(optimizer, "min")
 
     total_steps = len(train_loader) * epochs
-
     scheduler = get_linear_schedule_with_warmup(
         optimizer,
         num_warmup_steps=int(warmup_ratio * total_steps),
@@ -115,23 +108,20 @@ def train(
 
     best_f1 = -1.0
     best_path = os.path.join(output_dir, "best_model")
+    history = []
 
     model.train()
-
     for epoch in tqdm(range(1, epochs + 1)):
         running_loss = 0.0
         for step, batch in enumerate(train_loader, start=1):
             batch = {k: v.to(device) for k, v in batch.items()}
             outputs = model(**batch)
             loss = loss_fn(outputs.logits, batch["labels"])
-
             loss.backward()
             optimizer.step()
             scheduler.step()
             optimizer.zero_grad()
-
             running_loss += loss.item()
-
             if step % 50 == 0:
                 logger.info(
                     "epoch %d step %d/%d train_loss=%.4f",
@@ -152,14 +142,59 @@ def train(
             dev_metrics["macro_f1"],
         )
 
+        history.append(
+            {
+                "epoch": epoch,
+                "train_loss": train_loss,
+                "dev_loss": dev_metrics["loss"],
+                "dev_accuracy": dev_metrics["accuracy"],
+                "dev_macro_f1": dev_metrics["macro_f1"],
+            }
+        )
+
         if dev_metrics["macro_f1"] > best_f1:
             best_f1 = dev_metrics["macro_f1"]
             model.save_pretrained(best_path)
             tokenizer.save_pretrained(best_path)
             logger.info("  saved new best (macro_f1=%.4f) to %s", best_f1, best_path)
 
+    # Save history + run config next to the checkpoint
+    history_path = os.path.join(output_dir, "history.json")
+    config_path = os.path.join(output_dir, "run_config.json")
+    with open(history_path, "w") as f:
+        json.dump(history, f, indent=2)
+    with open(config_path, "w") as f:
+        json.dump(
+            {
+                "run_name": run_name,
+                "train_path": train_path,
+                "dev_path": dev_path,
+                "tokenizer_name": tokenizer_name,
+                "num_labels": num_labels,
+                "max_length": max_length,
+                "batch_size": batch_size,
+                "epochs": epochs,
+                "lr": lr,
+                "warmup_ratio": warmup_ratio,
+                "use_class_weights": use_class_weights,
+                "random_state": random_state,
+                "best_dev_macro_f1": best_f1,
+                "best_checkpoint": best_path,
+                "history": history_path,
+            },
+            f,
+            indent=2,
+        )
+
+    # Re-evaluate the best checkpoint so returned metrics match the saved model
+    best_model = AutoModelForSequenceClassification.from_pretrained(best_path).to(
+        device
+    )
+    best_metrics = evaluate(best_model, dev_loader, device, loss_fn)
+
     logger.info("Training done. Best dev macro_f1=%.4f at %s", best_f1, best_path)
-    return best_path
+
+    return best_path, best_metrics
 
 
 if __name__ == "__main__":
@@ -173,7 +208,7 @@ if __name__ == "__main__":
     p.add_argument("--no_class_weights", action="store_true")
     args = p.parse_args()
 
-    train(
+    best_path, metrics = train(
         train_path=TRAIN_FILE,
         dev_path=DEV_FILE,
         output_dir=args.output_dir,
@@ -182,3 +217,5 @@ if __name__ == "__main__":
         lr=args.lr,
         use_class_weights=not args.no_class_weights,
     )
+    print(f"Best checkpoint: {best_path}")
+    print(f"Best dev Macro-F1: {metrics['macro_f1']:.4f}")
