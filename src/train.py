@@ -15,7 +15,7 @@ from transformers import (
 
 from config import DEV_FILE, TRAIN_FILE
 from dataset import build_datasets
-from model import build_model
+from model import FGM, build_model
 
 logger = logging.getLogger(__name__)
 
@@ -111,6 +111,7 @@ def train(
     history = []
 
     model.train()
+    fgm = FGM(model)
     for epoch in tqdm(range(1, epochs + 1)):
         running_loss = 0.0
         for step, batch in enumerate(train_loader, start=1):
@@ -118,9 +119,24 @@ def train(
             outputs = model(**batch)
             loss = loss_fn(outputs.logits, batch["labels"])
             loss.backward()
+
+            fgm.attack(epsilon=1.0)
+
+            # Second forward pass with noisy embeddings
+            outputs_adv = model(**batch)
+            loss_adv = loss_fn(outputs_adv.logits, batch["labels"])
+
+            # Second backward pass (accumulates gradients from adversarial example)
+            loss_adv.backward()
+
+            # Restore the original embeddings (so weights update cleanly)
+            fgm.restore()
+
+            # Update weights
             optimizer.step()
             scheduler.step()
             optimizer.zero_grad()
+
             running_loss += loss.item()
             if step % 50 == 0:
                 logger.info(

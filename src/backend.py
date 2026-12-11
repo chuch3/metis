@@ -1,19 +1,24 @@
 # FastAPI service wrapping the trained BERT-SPC checkpoint.
 
 import os
+from pathlib import Path
 
 import torch
 import uvicorn
-from aspect_lexicon import rule_based_fallback, suggest_aspects
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 from transformers import AutoModelForSequenceClassification, AutoTokenizer
 
+from aspect_lexicon import rule_based_fallback, suggest_aspects
 from config import LABEL_NAMES, MODEL_PATH, TOKENIZER_NAME
 
+load_dotenv(dotenv_path=Path(__file__).resolve().parent.parent / ".env")
+
+PORT = int(os.getenv("PORT", "8000"))
 CONFIDENCE_THRESHOLD = 0.60
 
-app = FastAPI(title="Metis ABSA Service")
+app = FastAPI(title="Metis ABSA Reviewer Engine")
 
 _device = torch.device("cpu")
 _tokenizer = AutoTokenizer.from_pretrained(TOKENIZER_NAME)
@@ -43,7 +48,7 @@ def health():
     return {"status": "ok", "model": MODEL_PATH}
 
 
-@app.post("/analyze", response_model=AnalyzeResponse)
+@app.post("/metis", response_model=AnalyzeResponse)
 def analyze(req: AnalyzeRequest):
     if not req.review or not req.review.strip():
         raise HTTPException(status_code=400, detail="Empty review")

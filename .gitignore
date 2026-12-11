@@ -13,3 +13,4 @@ src/results/
 
 # Virtual environments
 .venv
+.env
