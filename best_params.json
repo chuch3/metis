@@ -1,0 +1,10 @@
+{
+    "best_trial": 10,
+    "best_params": {
+        "lr": 4.660163625046606e-05,
+        "batch_size": 8,
+        "use_class_weights": true
+    },
+    "best_macro_f1": 0.834697306583411,
+    "best_checkpoint": "./checkpoints/trial_10/best_model"
+}

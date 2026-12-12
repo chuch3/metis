@@ -86,9 +86,14 @@ def selective_paraphrase(sentence, aspect):
 def generate_augmented_data(input_path, output_path, max_samples=2000):
     print("Loading original data...")
     with open(input_path, "r") as f:
-        lines = f.readlines()
+        og_lines = f.readlines()
 
-    lines = lines[:max_samples]
+    # Write the original data to the combined file first
+    with open(output_path, "w") as f_out:
+        for line in og_lines:
+            f_out.write(line)
+
+    lines = og_lines[:max_samples]
 
     with open(output_path, "w") as f_out:
         for line in tqdm(lines, desc="Paraphrasing"):
@@ -120,6 +125,12 @@ def generate_augmented_data(input_path, output_path, max_samples=2000):
                 f_out.write(json.dumps(new_rec) + "\n")
 
     print(f"\nDone! Augmented samples saved to {output_path}")
+
+    print("Loading original data...")
+    with open(input_path, "r") as f:
+        original_lines = f.readlines()
+
+    # 1. Write the ORIGINAL data to the combined file first
 
 
 if __name__ == "__main__":
