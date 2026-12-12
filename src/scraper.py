@@ -1,39 +1,27 @@
-import uvicorn
-from fastapi import FastAPI, HTTPException
-from playwright.sync_api import sync_playwright
-from pydantic import BaseModel
-
-app = FastAPI()
+import requests
+from bs4 import BeautifulSoup
 
 
-class ScrapeRequest(BaseModel):
-    url: str
+def scrape_reviews(url: str) -> str:
+    """
+    Scrapes review text from a page on simple HTML
+    """
 
-
-@app.post("/scrape")
-def scrape_page(req: ScrapeRequest):
+    headers = {"User-Agent": "Mozilla/5.0"}
     try:
-        with sync_playwright() as p:
-            # --disable-dev-shm-usage is needed for Docker/RunPod
-            browser = p.chromium.launch(
-                args=["--disable-dev-shm-usage", "--no-sandbox"]
-            )
-            page = browser.new_page()
-            page.goto(req.url, timeout=15000)
+        resp = requests.get(url, headers=headers, timeout=10)
+        resp.raise_for_status()
 
-            # Extract text from paragraphs
-            page.wait_for_timeout(2000)  # Wait for JS to load
-            reviews = page.locator("p").all_inner_texts()
+        soup = BeautifulSoup(resp.text, "html.parser")
+        # Extract text from paragraphs or review divs
+        reviews = [p.get_text(strip=True) for p in soup.find_all("p")]
 
-            browser.close()
+        # Filter out short junk text
+        clean_reviews = [r for r in reviews if len(r) > 20]
 
-            # Clean up
-            clean_reviews = [r.strip() for r in reviews if len(r.strip()) > 20]
-            return {"reviews": clean_reviews[:20]}  # Return top 20
+        if not clean_reviews:
+            return "Could not find any reviews on this page."
 
+        return "\n---\n".join(clean_reviews[:20])  # Return top 20
     except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
-
-
-if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+        return f"Scraping failed: {e}"

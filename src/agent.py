@@ -1,5 +1,4 @@
 import os
-from pathlib import Path
 
 import requests
 from dotenv import load_dotenv
@@ -7,33 +6,25 @@ from langchain_core.tools import tool
 from langchain_groq import ChatGroq
 from langgraph.prebuilt import create_react_agent
 
-env_path = Path(__file__).resolve().parent.parent / ".env"
-load_dotenv(dotenv_path=env_path)
+from scraper import scrape_reviews
+
+load_dotenv()
+
+"""
+Single-shot Web Scraping Agent with Groq API as LLM reasoning core.
+
+"""
 
 
 @tool
-def scrape_reviews(url: str) -> str:
-    """
-    Scrapes reviews from a URL using the RunPod remote browser.
-    """
-
-    RUNPOD_URL = "https://dv6ec0kmvukkkj-8000.proxy.runpod.net"
-
-    try:
-        resp = requests.post(RUNPOD_URL, json={"url": url}, timeout=30)
-        resp.raise_for_status()
-        reviews = resp.json()["reviews"]
-        # Join reviews into one text block for the LLM to read
-        return "\n---\n".join(reviews)
-    except Exception as e:
-        return f"Scraping failed: {e}"
+def scrape_url(url: str) -> str:
+    """Scrapes reviews from a product URL."""
+    return scrape_reviews(url)
 
 
 @tool
 def analyze_sentiment(text: str, aspects: str) -> str:
-    """
-    Calls local BERT model to get sentiment for given aspects
-    ."""
+    """Calls your local BERT model to get sentiment."""
     LOCAL_API_URL = "http://localhost:8000/metis"
     aspect_list = [a.strip() for a in aspects.split(",")]
 
@@ -44,7 +35,6 @@ def analyze_sentiment(text: str, aspects: str) -> str:
         resp.raise_for_status()
         results = resp.json()["results"]
 
-        # Format the output
         output = []
         for r in results:
             output.append(
@@ -55,23 +45,16 @@ def analyze_sentiment(text: str, aspects: str) -> str:
         return f"Analysis failed: {e}"
 
 
-# AGENT SETUP
+# Setup the Agent
+api_key = os.getenv("GROQ_API_KEY")
+llm = ChatGroq(model="openai/gpt-oss-120b", temperature=0, api_key=api_key)
 
-# Groq LLM for free and fast reasoning
-api_key = os.environ["GROQ_API_KEY"]
-print(os.getenv("GROQ_API_KEY"))
-
-llm = ChatGroq(model="llama3-8b-8192", temperature=0)
-
-# 2. Create the "Reasoning and Acting" ReAct agent for AI agent framwork
-tools = [scrape_reviews, analyze_sentiment]
+tools = [scrape_url, analyze_sentiment]
 agent_executor = create_react_agent(llm, tools)
-
-
-# --- EXECUTION ---
 
 if __name__ == "__main__":
     sample_url = "https://themes.shopify.com/themes/pebble/presets/bunie/reviews?surface_detail=themes-grid-first-row&surface_inter_position=1&surface_intra_position=3&surface_type=home"
+
     prompt = (
         f"Scrape the reviews from this URL: {sample_url}. "
         "Then analyze the sentiment for the aspects 'App' and 'templates'. "
