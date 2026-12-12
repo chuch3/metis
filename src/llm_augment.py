@@ -4,8 +4,10 @@ import ollama
 from sentence_transformers import SentenceTransformer, util
 from tqdm import tqdm
 
+from config import TRAIN_AUG_FILE, TRAIN_FILE
+
 # Lightweight embedding model to check semantic similarity
-filter_model = SentenceTransformer("all-MiniLM-L6-v2")
+filter_model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
 
 def generate_augmented_data(input_path, output_path, max_samples=500):
@@ -89,7 +91,7 @@ def generate_augmented_data(input_path, output_path, max_samples=500):
 
 if __name__ == "__main__":
     generate_augmented_data(
-        input_path="./data/mams/train.jsonl",
-        output_path="./data/mams/train_augmented.jsonl",
+        input_path=TRAIN_FILE,
+        output_path=TRAIN_AUG_FILE,
         max_samples=500,  # Limit to 500 for resonable samples
     )
