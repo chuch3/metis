@@ -54,7 +54,7 @@ def evaluate(
 def train(
     train_path: str,
     dev_path: str,
-    best_label: str,
+    best_label: str = "best_model",
     tokenizer_name: str = "distilbert-base-uncased",
     output_dir: str = "./checkpoints",
     num_labels: int = 3,
