@@ -12,7 +12,6 @@ load_dotenv()
 
 """
 Single-shot Web Scraping Agent with Groq API as LLM reasoning core.
-
 """
 
 
