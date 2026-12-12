@@ -54,7 +54,7 @@ def evaluate(
 def train(
     train_path: str,
     dev_path: str,
-    best_label: str = "best_model",
+    best_label: str,
     tokenizer_name: str = "distilbert-base-uncased",
     output_dir: str = "./checkpoints",
     num_labels: int = 3,
@@ -245,10 +245,23 @@ if __name__ == "__main__":
     p.add_argument("--lr", type=float, default=2e-5)
     p.add_argument("--use_fgm", type=bool, default=True)
     p.add_argument("--use_augmented", type=bool, default=True)
+    p.add_argument("--use_best_params", type=bool, default=True)
     p.add_argument("--no_class_weights", action="store_true")
     args = p.parse_args()
 
     train_path = TRAIN_AUG_FILE if args.use_augmented else TRAIN_FILE
+
+    if args.use_best_params:
+        with open("results/best_params.json", "r") as f:
+            best_params = json.load(f)["best_params"]
+
+        lr, batch_size, use_class_weights = (
+            best_params["lr"],
+            best_params["batch_size"],
+            best_params["use_class_weights"],
+        )
+    else:
+        lr, batch_size, use_class_weights = args.lr, args.batch_size, args.class_weights
 
     best_path, metrics = train(
         best_label=args.best_label,
@@ -257,9 +270,9 @@ if __name__ == "__main__":
         dev_path=DEV_FILE,
         output_dir=args.output_dir,
         epochs=args.epochs,
-        batch_size=args.batch_size,
-        lr=args.lr,
-        use_class_weights=not args.no_class_weights,
+        batch_size=batch_size,
+        lr=lr,
+        use_class_weights=not use_class_weights,
         use_fgm=args.use_fgm,
     )
     print(f"Best checkpoint: {best_path}")
