@@ -27,12 +27,13 @@ Metis: LLM-augmented reviewer engine that finds what a review praises or critici
 - [ ] Implicit aspect sentiment analysis
     - https://github.com/NUSTM/ACOS
 
-- [ ] Reviewer Agentic architecture
+- [x] Reviewer Agentic architecture
+    - [x] Simple BS4 html scraper for shopify ecomerce links with Groq Cloud LLM
     - Or.. tokopedia data or other ingestion source to be swapped 
-    - Runpod with playwright/chromium (heavy infrastructure build dataset once, 
+    - playwright/chromium (heavy infrastructure build dataset once, 
     and then lightweight model locally for the demo)
 
-- [ ] Get simple docker working to run both backend and frontend files
+- [ ] Docker for backend and frontend files
 
 - [ ] Selective paraphrasing to prevent semantic drift
 

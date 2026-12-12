@@ -13,7 +13,7 @@ from transformers import (
     get_linear_schedule_with_warmup,
 )
 
-from config import DEV_FILE, TRAIN_FILE, TUNED_PATH
+from config import DEV_FILE, TRAIN_COMBINED_FILE, TRAIN_FILE, TUNED_PATH
 from dataset import build_datasets
 from model import FGM, build_model
 
@@ -54,6 +54,7 @@ def evaluate(
 def train(
     train_path: str,
     dev_path: str,
+    best_label: str,
     tokenizer_name: str = "distilbert-base-uncased",
     output_dir: str = "./checkpoints",
     num_labels: int = 3,
@@ -120,11 +121,13 @@ def train(
     )
 
     best_f1 = -1.0
-    best_path = os.path.join(output_dir, "best_model")
+    best_path = os.path.join(output_dir, best_label)
     history = []
 
     model.train()
+
     if use_fgm:
+        logger.info("Using FGM Adversial Regularization")
         fgm = FGM(model)
 
     for epoch in tqdm(range(1, epochs + 1)):
@@ -235,22 +238,28 @@ if __name__ == "__main__":
     import argparse
 
     p = argparse.ArgumentParser()
+    p.add_argument("--best_label", default="best_model")
     p.add_argument("--output_dir", default="./checkpoints")
     p.add_argument("--epochs", type=int, default=3)
     p.add_argument("--batch_size", type=int, default=16)
     p.add_argument("--lr", type=float, default=2e-5)
+    p.add_argument("--use_fgm", type=bool, default=True)
+    p.add_argument("--use_augmented", type=bool, default=True)
     p.add_argument("--no_class_weights", action="store_true")
     args = p.parse_args()
+    train_path = TRAIN_COMBINED_FILE if args.use_augmented else TRAIN_FILE
 
     best_path, metrics = train(
+        best_label=args.best_label,
         model_path=TUNED_PATH,
-        train_path=TRAIN_FILE,
+        train_path=train_path,
         dev_path=DEV_FILE,
         output_dir=args.output_dir,
         epochs=args.epochs,
         batch_size=args.batch_size,
         lr=args.lr,
         use_class_weights=not args.no_class_weights,
+        use_fgm=args.use_fgm,
     )
     print(f"Best checkpoint: {best_path}")
     print(f"Best dev Macro-F1: {metrics['macro_f1']:.4f}")
