@@ -120,7 +120,7 @@ def train(
     )
 
     best_f1 = -1.0
-    best_path = os.path.join(output_dir, "fgm_best_model")
+    best_path = os.path.join(output_dir, "best_model")
     history = []
 
     model.train()
