@@ -128,6 +128,7 @@ def train(
 
     if use_fgm:
         logger.info("Using FGM Adversial Regularization")
+        print("Bruh")
         fgm = FGM(model)
 
     for epoch in tqdm(range(1, epochs + 1)):
@@ -243,9 +244,9 @@ if __name__ == "__main__":
     p.add_argument("--epochs", type=int, default=3)
     p.add_argument("--batch_size", type=int, default=16)
     p.add_argument("--lr", type=float, default=2e-5)
-    p.add_argument("--use_fgm", type=bool, default=True)
-    p.add_argument("--use_augmented", type=bool, default=True)
-    p.add_argument("--use_best_params", type=bool, default=True)
+    p.add_argument("--use_fgm", action="store_true")
+    p.add_argument("--use_augmented", action="store_true")
+    p.add_argument("--use_best_params", action="store_true")
     p.add_argument("--no_class_weights", action="store_true")
     args = p.parse_args()
 
@@ -261,7 +262,11 @@ if __name__ == "__main__":
             best_params["use_class_weights"],
         )
     else:
-        lr, batch_size, use_class_weights = args.lr, args.batch_size, args.class_weights
+        lr, batch_size, use_class_weights = (
+            args.lr,
+            args.batch_size,
+            not args.no_class_weights,
+        )
 
     best_path, metrics = train(
         best_label=args.best_label,
@@ -272,7 +277,7 @@ if __name__ == "__main__":
         epochs=args.epochs,
         batch_size=batch_size,
         lr=lr,
-        use_class_weights=not use_class_weights,
+        use_class_weights=use_class_weights,
         use_fgm=args.use_fgm,
     )
     print(f"Best checkpoint: {best_path}")
